@@ -143,21 +143,21 @@ A global parent path is shared by all context types. Perfect for common root dir
 
 ```python
 composite = CompositeResolver()
-composite.register_global_parent("studio_root", "V:/studios/<studio>")
+composite.register_global_parent("studio_root", "T:/projects")
 
 # Both VFX and Game contexts can reference the global parent
 composite.register(VFXContext, "shot", "vfx/seq/<seq>", parent="studio_root")
 composite.register(GameContext, "asset", "game/assets/<asset>", parent="studio_root")
 
 # Both resolve with the shared studio root
-vfx_ctx = VFXContext(studio="main", seq="010")
-asset_ctx = GameContext(studio="main", asset="chest")
+vfx_ctx = VFXContext(seq="010")
+asset_ctx = GameContext(asset="chest")
 
 vfx_path = composite.resolve("shot", vfx_ctx)
-# V:\studios\main\vfx\seq\010
+# T:/projects/vfx/seq/010
 
 asset_path = composite.resolve("asset", asset_ctx)
-# V:\studios\main\game\assets\chest
+# T:/projects/game/assets/chest
 ```
 
 #### Context-Specific Parent Paths
@@ -176,10 +176,10 @@ shot_ctx = VFXContext(show="demo", seq="010", shot="0010")
 asset_ctx = VFXContext(show="demo", asset="ghost")
 
 shot_path = composite.resolve("shot", shot_ctx)
-# V:\shows\demo\seq\010\0010
+# V:/shows/demo/seq/010/0010
 
 asset_path = composite.resolve("asset", asset_ctx)
-# V:\shows\demo\assets\ghost
+# V:/shows/demo/assets/ghost
 ```
 
 #### Parent with Template Inheritance
@@ -198,7 +198,7 @@ composite.register(VFXContext, "shot", "shot/<shot>", base="seq_base")
 
 ctx = VFXContext(show="demo", seq="010", shot="0010")
 path = composite.resolve("shot", ctx)
-# V:\shows\demo\seq\010\shot\0010
+# V:/shows/demo/seq/010/shot/0010
 ```
 
 ## Query
