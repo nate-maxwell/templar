@@ -603,7 +603,7 @@ class CompositeResolver(object):
         if parent in self._global_parents:
             return self._global_parents[parent]
 
-        # Check context-specific parents
+        # Check context-specific parents if no global was found
         if context_type in self._context_parents:
             if parent in self._context_parents[context_type]:
                 return self._context_parents[context_type][parent]
