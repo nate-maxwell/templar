@@ -8,7 +8,6 @@ from typing import Optional
 from templar.path_template import PathTemplate
 from templar.path_template import ContextT
 
-
 Normalizer = Callable[[str], str]
 """A function that operates on a token of a path."""
 
@@ -401,6 +400,10 @@ class PathResolver(Generic[ContextT]):
         return pattern[:stop_position]  # No sep
 
 
+ParentPathMapping = dict[str, str]
+"""Parent path name to path template."""
+
+
 class CompositeResolver(object):
     """
     Manages multiple PathResolvers for different context types.
@@ -408,6 +411,12 @@ class CompositeResolver(object):
     Allows registration and resolution of path templates across multiple
     context dataclasses without needing separate resolver instances. Routes
     operations to the appropriate resolver based on context type.
+
+    Supports shared parent paths across context types through:
+    - Global parent paths: shared by all context types
+    - Context-specific paths: specific to one context type
+    - Hierarchical inheritance: context paths can inherit from global or other
+      context-specific parent paths
     """
 
     def __init__(
@@ -416,8 +425,42 @@ class CompositeResolver(object):
         normalizers: Optional[StrToNormalizerMapping] = None,
     ) -> None:
         self._registry: dict[type, PathResolver] = {}
+        self._global_parents: ParentPathMapping = {}
+        self._context_parents: dict[type, ParentPathMapping] = {}
         self.variables = variables or {}
         self.normalizers = normalizers or {}
+
+    def register_global_parent(self, name: str, pattern: str) -> None:
+        """
+        Register a global parent path shared across all context types.
+
+        Global parents are referenced by context-specific paths without
+        needing to know which context type they belong to.
+
+        Args:
+            name (str): Global parent identifier (e.g., "studio_root").
+            pattern (str): Path pattern with <token> placeholders.
+        """
+        self._global_parents[name] = pattern
+
+    def register_context_parent(
+        self, context_type: type[ContextT], name: str, pattern: str
+    ) -> None:
+        """
+        Register a parent path specific to a context type.
+
+        Context-specific parents can be referenced by other templates within
+        the same context type, or by other context types that explicitly
+        reference them.
+
+        Args:
+            context_type (type[ContextT]): The dataclass type this parent applies to.
+            name (str): Parent identifier within this context type.
+            pattern (str): Path pattern with <token> placeholders.
+        """
+        if context_type not in self._context_parents:
+            self._context_parents[context_type] = {}
+        self._context_parents[context_type][name] = pattern
 
     def register(
         self,
@@ -425,6 +468,7 @@ class CompositeResolver(object):
         name: str,
         pattern: str,
         base: Optional[str] = None,
+        parent: Optional[str] = None,
     ) -> None:
         """
         Register a path template for a specific context type.
@@ -433,11 +477,18 @@ class CompositeResolver(object):
         registers the template. This allows managing templates across multiple
         context types through a single CompositeResolver.
 
+        Templates can optionally inherit from parent paths via the parent
+        parameter, allowing shared directory hierarchies across context types.
+
         Args:
             context_type (type[ContextT]): The dataclass type this template applies to.
             name (str): Template identifier.
             pattern (str): Path pattern with <token> placeholders.
-            base (Optional[str]): Optional name of base template to extend.
+            base (Optional[str]): Optional name of base template to extend
+                within the same context type.
+            parent (Optional[str]): Optional parent path to prepend. Can be:
+                - A global parent name (registered via register_global_parent)
+                - A context-specific parent name (registered via register_context_parent)
         """
         if context_type not in self._registry:
             resolver = PathResolver(
@@ -447,7 +498,14 @@ class CompositeResolver(object):
         else:
             resolver = self._registry[context_type]
 
-        resolver.register(name, pattern, base=base)
+        # Resolve parent path if provided
+        resolved_pattern = pattern
+        if parent:
+            parent_path = self._resolve_parent_path(context_type, parent)
+            if parent_path:
+                resolved_pattern = f"{parent_path}/{pattern}"
+
+        resolver.register(name, resolved_pattern, base=base)
 
     def resolve(self, name: str, context: ContextT) -> Path:
         """
@@ -525,3 +583,38 @@ class CompositeResolver(object):
             return self._registry[context_type]
         else:
             raise ValueError(f"{context_type} is not registered in CompositeResolver.")
+
+    def _resolve_parent_path(
+        self, context_type: type[ContextT], parent: str
+    ) -> Optional[str]:
+        """
+        Resolve a parent path reference to its actual pattern.
+
+        First checks for a global parent with the given name, then checks
+        for a context-specific parent.
+
+        Args:
+            context_type (type[ContextT]): Context type requesting the parent.
+            parent (str): Parent identifier.
+        Returns:
+            str: The resolved parent path pattern, or None if not found.
+        """
+        # Check global parents first
+        if parent in self._global_parents:
+            return self._global_parents[parent]
+
+        # Check context-specific parents
+        if context_type in self._context_parents:
+            if parent in self._context_parents[context_type]:
+                return self._context_parents[context_type][parent]
+
+        # Parent not found - raise error so user knows
+        available = []
+        available.extend(self._global_parents.keys())
+        if context_type in self._context_parents:
+            available.extend(self._context_parents[context_type].keys())
+
+        raise ValueError(
+            f"Parent '{parent}' not found for {context_type.__name__}. "
+            f"Available parents: {available if available else 'none registered'}"
+        )

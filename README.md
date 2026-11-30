@@ -133,6 +133,74 @@ shot_path = composite.resolve("shot", shot_ctx)
 asset_path = composite.resolve("asset", asset_ctx)
 ```
 
+### Shared Parent Paths
+
+CompositeResolver supports shared parent paths across different context types through three levels of path management:
+
+#### Global Parent Paths
+
+A global parent path is shared by all context types. Perfect for common root directories:
+
+```python
+composite = CompositeResolver()
+composite.register_global_parent("studio_root", "V:/studios/<studio>")
+
+# Both VFX and Game contexts can reference the global parent
+composite.register(VFXContext, "shot", "vfx/seq/<seq>", parent="studio_root")
+composite.register(GameContext, "asset", "game/assets/<asset>", parent="studio_root")
+
+# Both resolve with the shared studio root
+vfx_ctx = VFXContext(studio="main", seq="010")
+asset_ctx = GameContext(studio="main", asset="chest")
+
+vfx_path = composite.resolve("shot", vfx_ctx)
+# V:\studios\main\vfx\seq\010
+
+asset_path = composite.resolve("asset", asset_ctx)
+# V:\studios\main\game\assets\chest
+```
+
+#### Context-Specific Parent Paths
+
+A context parent path is specific to one context type, useful for reusing path hierarchies within a type:
+
+```python
+composite = CompositeResolver()
+composite.register_context_parent(VFXContext, "vfx_root", "V:/shows/<show>")
+
+# Reference the context parent within the same type
+composite.register(VFXContext, "shot", "seq/<seq>/<shot>", parent="vfx_root")
+composite.register(VFXContext, "asset", "assets/<asset>", parent="vfx_root")
+
+shot_ctx = VFXContext(show="demo", seq="010", shot="0010")
+asset_ctx = VFXContext(show="demo", asset="ghost")
+
+shot_path = composite.resolve("shot", shot_ctx)
+# V:\shows\demo\seq\010\0010
+
+asset_path = composite.resolve("asset", asset_ctx)
+# V:\shows\demo\assets\ghost
+```
+
+#### Parent with Template Inheritance
+
+Combine parent paths with the existing base template mechanism for complete control:
+
+```python
+composite = CompositeResolver()
+composite.register_context_parent(VFXContext, "vfx_root", "V:/shows/<show>")
+
+# Create a base template with the parent
+composite.register(VFXContext, "seq_base", "seq/<seq>", parent="vfx_root")
+
+# Extend that base with another level
+composite.register(VFXContext, "shot", "shot/<shot>", base="seq_base")
+
+ctx = VFXContext(show="demo", seq="010", shot="0010")
+path = composite.resolve("shot", ctx)
+# V:\shows\demo\seq\010\shot\0010
+```
+
 ## Query
 
 A `Query` searches every file and directory under a root folder, asks the `PathResolver`

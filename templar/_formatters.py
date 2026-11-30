@@ -1,4 +1,3 @@
-import operator
 from typing import Callable
 
 
@@ -41,8 +40,8 @@ Each handler receives (value, spec).
 """
 
 NAMED_FORMATTERS: dict[str, Callable[[str], str]] = {
-    "upper": operator.methodcaller("upper"),
-    "lower": operator.methodcaller("lower"),
-    "title": operator.methodcaller("title"),
+    "upper": lambda value: value.upper(),
+    "lower": lambda value: value.lower(),
+    "title": lambda value: value.title(),
 }
 """Formatters selected by exact spec name."""
