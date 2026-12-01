@@ -345,6 +345,8 @@ The `stop_at_token` parameter controls expansion depth - only tokens **before** 
 
 ## Dict Configuration
 
+### Resolver
+
 Templates can be loaded from a dict formatted like so:
 
 ```json
@@ -366,6 +368,8 @@ Templates can be loaded from a dict formatted like so:
 ```python
 resolver.from_dict(my_dict)
 ```
+
+### Composite Resolver
 
 Load multiple named context sections from JSON or YAML-compatible data by
 mapping each configuration name to its dataclass:
