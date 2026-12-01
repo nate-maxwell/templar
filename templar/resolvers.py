@@ -401,8 +401,8 @@ class PathResolver(Generic[ContextT]):
         return pattern[:stop_position]  # No sep
 
 
-ParentPathMapping = dict[str, str]
-"""Parent path name to path template."""
+BasePathMapping = dict[str, str]
+"""Base path name to path template."""
 
 
 class CompositeResolver(object):
@@ -413,11 +413,8 @@ class CompositeResolver(object):
     context dataclasses without needing separate resolver instances. Routes
     operations to the appropriate resolver based on context type.
 
-    Supports shared parent paths across context types through:
-    - Global parent paths: shared by all context types
-    - Context-specific paths: specific to one context type
-    - Hierarchical inheritance: context paths can inherit from global or other
-      context-specific parent paths
+    Supports shared base paths across context types. Base lookup checks the
+    current context's templates first, then falls back to global bases.
     """
 
     def __init__(
@@ -426,87 +423,116 @@ class CompositeResolver(object):
         normalizers: Optional[StrToNormalizerMapping] = None,
     ) -> None:
         self._registry: dict[type, PathResolver] = {}
-        self._global_parents: ParentPathMapping = {}
-        self._context_parents: dict[type, ParentPathMapping] = {}
+        self._template_groups: dict[str, dict] = {}
+        self._global_bases: BasePathMapping = {}
         self.variables = variables or {}
         self.normalizers = normalizers or {}
 
-    def register_global_parent(self, name: str, pattern: str) -> None:
+    def from_dict(self, data: dict[str, dict]) -> None:
         """
-        Register a global parent path shared across all context types.
+        Load named groups of PathResolver templates from a dictionary.
 
-        Global parents are referenced by context-specific paths without
-        needing to know which context type they belong to.
+        Loading configuration does not require the context types to exist yet.
+        Call register() later with a context type and group name to bind and
+        load that group's templates. The reserved "global" group defines base
+        paths that configured templates can reference by name.
 
         Args:
-            name (str): Global parent identifier (e.g., "studio_root").
-            pattern (str): Path pattern with <token> placeholders.
-        """
-        self._global_parents[name] = pattern
+            data (dict[str, dict]): Mapping of group names to PathResolver
+                template dictionaries.
 
-    def register_context_parent(
-        self, context_type: type[ContextT], name: str, pattern: str
-    ) -> None:
+        The dictionary should have the format:
+        {
+            "global": {
+                "projects": "V:/projects"
+            },
+            "vfx": {
+                "show": "V:/shows/<show>",
+                "shot": {
+                    "pattern": "seq/<seq>/<shot>",
+                    "base": "show"
+                }
+            }
+        }
         """
-        Register a parent path specific to a context type.
+        for name, pattern in data.get("global", {}).items():
+            self.register_global_base(name, pattern)
 
-        Context-specific parents can be referenced by other templates within
-        the same context type, or by other context types that explicitly
-        reference them.
+        self._template_groups.update(
+            {name: templates for name, templates in data.items() if name != "global"}
+        )
+
+    def register_global_base(self, name: str, pattern: str) -> None:
+        """
+        Register a global base path shared across all context types.
+
+        Global bases are used when a context does not contain a template with
+        the requested base name.
 
         Args:
-            context_type (type[ContextT]): The dataclass type this parent applies to.
-            name (str): Parent identifier within this context type.
+            name (str): Global base identifier (e.g., "studio_root").
             pattern (str): Path pattern with <token> placeholders.
         """
-        if context_type not in self._context_parents:
-            self._context_parents[context_type] = {}
-        self._context_parents[context_type][name] = pattern
+        self._global_bases[name] = pattern
 
     def register(
         self,
         context_type: type[ContextT],
         name: str,
-        pattern: str,
+        pattern: Optional[str] = None,
         base: Optional[str] = None,
-        parent: Optional[str] = None,
     ) -> None:
         """
-        Register a path template for a specific context type.
+        Register a configured template group or a path template.
 
         Creates a PathResolver for the context type if one doesn't exist, then
-        registers the template. This allows managing templates across multiple
-        context types through a single CompositeResolver.
-
-        Templates can optionally inherit from parent paths via the parent
-        parameter, allowing shared directory hierarchies across context types.
+        loads the configured group identified by name when pattern is omitted.
+        When pattern is provided, registers a single template as before.
 
         Args:
             context_type (type[ContextT]): The dataclass type this template applies to.
-            name (str): Template identifier.
-            pattern (str): Path pattern with <token> placeholders.
+            name (str): Configured group name when pattern is omitted, otherwise
+                the template identifier.
+            pattern (Optional[str]): Path pattern with <token> placeholders.
             base (Optional[str]): Optional name of base template to extend
-                within the same context type.
-            parent (Optional[str]): Optional parent path to prepend. Can be:
-                - A global parent name (registered via register_global_parent)
-                - A context-specific parent name (registered via register_context_parent)
+                within the same context type. Falls back to a global base when
+                the name is not found in the context.
         """
+        resolver = self._get_or_create_resolver(context_type)
+
+        if pattern is None:
+            if base is not None:
+                raise ResolveError(
+                    "base cannot be used when registering a template group"
+                )
+            if name not in self._template_groups:
+                raise ResolveError(f"Template group '{name}' is not configured")
+            for template_name, value in self._template_groups[name].items():
+                if isinstance(value, str):
+                    self.register(context_type, template_name, value)
+                elif isinstance(value, dict):
+                    self.register(
+                        context_type,
+                        template_name,
+                        value["pattern"],
+                        base=value.get("base"),
+                    )
+            return
+
+        if base and base not in resolver.templates and base in self._global_bases:
+            pattern = f"{self._global_bases[base]}/{pattern}"
+            base = None
+
+        resolver.register(name, pattern, base=base)
+
+    def _get_or_create_resolver(
+        self, context_type: type[ContextT]
+    ) -> PathResolver[ContextT]:
         if context_type not in self._registry:
-            resolver = PathResolver(
+            self._registry[context_type] = PathResolver(
                 context_type, variables=self.variables, normalizers=self.normalizers
             )
-            self._registry[context_type] = resolver
-        else:
-            resolver = self._registry[context_type]
-
-        # Resolve parent path if provided
-        resolved_pattern = pattern
-        if parent:
-            parent_path = self._resolve_parent_path(context_type, parent)
-            if parent_path:
-                resolved_pattern = f"{parent_path}/{pattern}"
-
-        resolver.register(name, resolved_pattern, base=base)
+        return self._registry[context_type]
 
     def resolve(self, name: str, context: ContextT) -> Path:
         """
@@ -586,38 +612,3 @@ class CompositeResolver(object):
             return self._registry[context_type]
         else:
             raise ResolveError(f"{context_type} is not registered in CompositeResolver.")
-
-    def _resolve_parent_path(
-        self, context_type: type[ContextT], parent: str
-    ) -> Optional[str]:
-        """
-        Resolve a parent path reference to its actual pattern.
-
-        First checks for a global parent with the given name, then checks
-        for a context-specific parent.
-
-        Args:
-            context_type (type[ContextT]): Context type requesting the parent.
-            parent (str): Parent identifier.
-        Returns:
-            str: The resolved parent path pattern, or None if not found.
-        """
-        # Check global parents first
-        if parent in self._global_parents:
-            return self._global_parents[parent]
-
-        # Check context-specific parents if no global was found
-        if context_type in self._context_parents:
-            if parent in self._context_parents[context_type]:
-                return self._context_parents[context_type][parent]
-
-        # Parent not found - raise error so user knows
-        available = []
-        available.extend(self._global_parents.keys())
-        if context_type in self._context_parents:
-            available.extend(self._context_parents[context_type].keys())
-
-        raise ResolveError(
-            f"Parent '{parent}' not found for {context_type.__name__}. "
-            f"Available parents: {available if available else 'none registered'}"
-        )

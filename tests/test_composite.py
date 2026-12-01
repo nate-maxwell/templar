@@ -23,7 +23,102 @@ class GameContext(object):
     asset: Optional[str] = None
 
 
-class TestCompositeResolver:
+class TestCompositeResolver(object):
+    def test_load_from_dict(self) -> None:
+        config = {
+            "vfx": {
+                "show_base": "V:/shows/<show>",
+                "shot": {
+                    "pattern": "seq/<seq>/<shot>",
+                    "base": "show_base",
+                },
+            },
+            "game": {
+                "level": "projects/<project>/levels/<level>",
+            },
+        }
+        composite = CompositeResolver()
+
+        composite.from_dict(config)
+
+        assert composite._registry == {}
+
+        composite.register(VFXContext, "vfx")
+        composite.register(GameContext, "game")
+
+        vfx_path = composite.resolve(
+            "shot", VFXContext(show="demo", seq="010", shot="0010")
+        )
+        game_path = composite.resolve(
+            "level", GameContext(project="rpg", level="castle")
+        )
+
+        assert vfx_path == Path("V:/shows/demo/seq/010/0010")
+        assert game_path == Path("projects/rpg/levels/castle")
+
+    def test_register_unknown_template_group(self) -> None:
+        composite = CompositeResolver()
+        composite.from_dict({"vfx": {"template": "<show>"}})
+
+        with pytest.raises(
+            ResolveError, match="Template group 'unknown' is not configured"
+        ):
+            composite.register(VFXContext, "unknown")
+
+    def test_register_template_group_rejects_base(self) -> None:
+        composite = CompositeResolver()
+        composite.from_dict({"vfx": {"template": "<show>"}})
+
+        with pytest.raises(
+            ResolveError, match="base cannot be used when registering a template group"
+        ):
+            composite.register(VFXContext, "vfx", base="root")
+
+    def test_load_from_dict_with_global_parent(self) -> None:
+        composite = CompositeResolver(variables={"ROOT": "V:/projects"})
+        composite.from_dict(
+            {
+                "global": {
+                    "shows_root": "{ROOT}/shows",
+                },
+                "vfx": {
+                    "shot": {
+                        "pattern": "<show>/seq/<seq>/<shot>",
+                        "base": "shows_root",
+                    },
+                },
+            }
+        )
+
+        composite.register(VFXContext, "vfx")
+
+        path = composite.resolve(
+            "shot", VFXContext(show="demo", seq="010", shot="0010")
+        )
+        assert path == Path("V:/projects/shows/demo/seq/010/0010")
+
+    def test_context_base_takes_precedence_over_global_base(self) -> None:
+        composite = CompositeResolver()
+        composite.from_dict(
+            {
+                "global": {
+                    "root": "V:/global",
+                },
+                "vfx": {
+                    "root": "V:/shows/<show>",
+                    "shot": {
+                        "pattern": "<shot>",
+                        "base": "root",
+                    },
+                },
+            }
+        )
+
+        composite.register(VFXContext, "vfx")
+
+        path = composite.resolve("shot", VFXContext(show="demo", shot="0010"))
+        assert path == Path("V:/shows/demo/0010")
+
     def test_register_single_context_type(self) -> None:
         composite = CompositeResolver()
         composite.register(VFXContext, "shot", "V:/shows/<show>/seq/<seq>/<shot>")
@@ -46,6 +141,22 @@ class TestCompositeResolver:
         composite.register(VFXContext, "asset", "V:/shows/<show>/assets/<asset>")
 
         assert len(composite._registry[VFXContext].templates) == 2
+
+    def test_get_resolver_for_registered_context(self) -> None:
+        composite = CompositeResolver()
+        composite.register(VFXContext, "shot", "V:/shows/<show>")
+
+        resolver = composite.get_resolver_for(VFXContext)
+
+        assert resolver is composite._registry[VFXContext]
+
+    def test_get_resolver_for_unregistered_context(self) -> None:
+        composite = CompositeResolver()
+
+        with pytest.raises(
+            ResolveError, match="is not registered in CompositeResolver"
+        ):
+            composite.get_resolver_for(VFXContext)
 
     def test_resolve_correct_context_type(self) -> None:
         composite = CompositeResolver()

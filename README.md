@@ -133,21 +133,22 @@ shot_path = composite.resolve("shot", shot_ctx)
 asset_path = composite.resolve("asset", asset_ctx)
 ```
 
-### Shared Parent Paths
+### Shared Base Paths
 
-CompositeResolver supports shared parent paths across different context types through three levels of path management:
+`CompositeResolver` uses one inheritance keyword: `base`. Base lookup checks
+the current context's templates first, then falls back to global bases.
 
-#### Global Parent Paths
+#### Global Base Paths
 
-A global parent path is shared by all context types. Perfect for common root directories:
+A global base path is shared by all context types. Perfect for common root directories:
 
 ```python
 composite = CompositeResolver()
-composite.register_global_parent("studio_root", "T:/projects")
+composite.register_global_base("studio_root", "T:/projects")
 
-# Both VFX and Game contexts can reference the global parent
-composite.register(VFXContext, "shot", "vfx/seq/<seq>", parent="studio_root")
-composite.register(GameContext, "asset", "game/assets/<asset>", parent="studio_root")
+# Neither context has a local "studio_root", so both use the global base.
+composite.register(VFXContext, "shot", "vfx/seq/<seq>", base="studio_root")
+composite.register(GameContext, "asset", "game/assets/<asset>", base="studio_root")
 
 # Both resolve with the shared studio root
 vfx_ctx = VFXContext(seq="010")
@@ -160,17 +161,16 @@ asset_path = composite.resolve("asset", asset_ctx)
 # T:/projects/game/assets/chest
 ```
 
-#### Context-Specific Parent Paths
+#### Context-Specific Base Paths
 
-A context parent path is specific to one context type, useful for reusing path hierarchies within a type:
+A registered template is automatically available as a base within its context:
 
 ```python
 composite = CompositeResolver()
-composite.register_context_parent(VFXContext, "vfx_root", "V:/shows/<show>")
+composite.register(VFXContext, "vfx_root", "V:/shows/<show>")
 
-# Reference the context parent within the same type
-composite.register(VFXContext, "shot", "seq/<seq>/<shot>", parent="vfx_root")
-composite.register(VFXContext, "asset", "assets/<asset>", parent="vfx_root")
+composite.register(VFXContext, "shot", "seq/<seq>/<shot>", base="vfx_root")
+composite.register(VFXContext, "asset", "assets/<asset>", base="vfx_root")
 
 shot_ctx = VFXContext(show="demo", seq="010", shot="0010")
 asset_ctx = VFXContext(show="demo", asset="ghost")
@@ -182,18 +182,14 @@ asset_path = composite.resolve("asset", asset_ctx)
 # V:/shows/demo/assets/ghost
 ```
 
-#### Parent with Template Inheritance
+#### Multi-Level Inheritance
 
-Combine parent paths with the existing base template mechanism for complete control:
+Context templates can extend each other through multiple levels:
 
 ```python
 composite = CompositeResolver()
-composite.register_context_parent(VFXContext, "vfx_root", "V:/shows/<show>")
-
-# Create a base template with the parent
-composite.register(VFXContext, "seq_base", "seq/<seq>", parent="vfx_root")
-
-# Extend that base with another level
+composite.register(VFXContext, "vfx_root", "V:/shows/<show>")
+composite.register(VFXContext, "seq_base", "seq/<seq>", base="vfx_root")
 composite.register(VFXContext, "shot", "shot/<shot>", base="seq_base")
 
 ctx = VFXContext(show="demo", seq="010", shot="0010")
@@ -370,3 +366,44 @@ Templates can be loaded from a dict formatted like so:
 ```python
 resolver.from_dict(my_dict)
 ```
+
+Load multiple named context sections from JSON or YAML-compatible data by
+mapping each configuration name to its dataclass:
+
+```json
+{
+    "global":
+    {
+        "projects": "V:/projects"
+    },
+    "shots":
+    {
+        "show_base":
+        {
+          "pattern": "shows/<show>",
+          "base": "projects"
+        },
+        "shot":
+        {
+          "pattern": "seq/<seq>/<shot>",
+          "base": "show_base"
+        }
+    },
+    "assets":
+    {
+        "asset": "V:/shows/<show>/asset/<category>/<asset>"
+    }
+}
+```
+```python
+composite.from_dict(config_data)
+
+# Context types can be defined and registered later by other packages.
+composite.register(ShotContext, "shots")
+composite.register(AssetContext, "assets")
+```
+
+Each named group uses the same template format as `PathResolver.from_dict()`.
+The reserved `global` group defines shared bases. If a template's `"base"`
+is not found in its context group, the composite resolver looks for it in
+`global`.

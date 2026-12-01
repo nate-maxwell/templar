@@ -215,6 +215,42 @@ class TestCreateStructureDryRun:
         assert Path("projects/modeling/work") in paths
         assert Path("projects/rigging/work") in paths
 
+    def test_missing_unregistered_token_returns_no_paths(self):
+        resolver = PathResolver(SimpleContext)
+        resolver.register("simple", "<root>/<dept>")
+
+        paths = resolver.create_structure(
+            "simple", SimpleContext(root="projects"), dry_run=True
+        )
+
+        assert paths == []
+
+    def test_stop_at_first_token_returns_current_directory(self):
+        resolver = PathResolver(SimpleContext)
+        resolver.register("simple", "<root>/<dept>")
+
+        paths = resolver.create_structure(
+            "simple",
+            SimpleContext(),
+            dry_run=True,
+            stop_at_token="root",
+        )
+
+        assert paths == [Path(".")]
+
+    def test_stop_at_token_without_separator_truncates_at_token(self):
+        resolver = PathResolver(SimpleContext)
+        resolver.register("simple", "prefix-<dept><task>")
+
+        paths = resolver.create_structure(
+            "simple",
+            SimpleContext(dept="modeling"),
+            dry_run=True,
+            stop_at_token="task",
+        )
+
+        assert paths == [Path("prefix-modeling")]
+
 
 class TestCreateStructureErrors:
     """Tests for error handling in create_structure()."""
