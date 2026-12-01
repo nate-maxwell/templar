@@ -6,6 +6,7 @@ import pytest
 
 from templar import PathResolver
 from templar import CompositeResolver
+from templar.error import TemplateNotFound, FormatError
 
 
 @dataclass
@@ -78,7 +79,7 @@ class TestPathResolverInheritance:
     def test_base_template_not_found(self) -> None:
         resolver = PathResolver(VFXContext)
 
-        with pytest.raises(KeyError, match="Base template 'nonexistent' not found"):
+        with pytest.raises(TemplateNotFound, match="Base template 'nonexistent' not found"):
             resolver.register("child", "<seq>", base="nonexistent")
 
     def test_parse_path_with_inheritance(self) -> None:
@@ -234,7 +235,7 @@ class TestCompositeResolverInheritance:
     def test_base_template_not_found(self) -> None:
         composite = CompositeResolver()
 
-        with pytest.raises(KeyError, match="Base template 'nonexistent' not found"):
+        with pytest.raises(TemplateNotFound, match="Base template 'nonexistent' not found"):
             composite.register(VFXContext, "child", "<seq>", base="nonexistent")
 
     def test_isolated_inheritance_per_context_type(self) -> None:

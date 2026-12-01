@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import pytest
 
 from templar import PathResolver
+from templar.error import TemplateNotFound, ParseError
 
 
 @dataclass
@@ -219,20 +220,20 @@ class TestCreateStructureErrors:
     """Tests for error handling in create_structure()."""
 
     def test_nonexistent_template_raises_error(self):
-        """Test that using non-existent template name raises KeyError."""
+        """Test that using non-existent template name raises TemplateNotFound."""
         resolver = PathResolver(SimpleContext)
         ctx = SimpleContext(root="test")
 
-        with pytest.raises(KeyError, match="Template 'nonexistent' not registered"):
+        with pytest.raises(TemplateNotFound, match="Template 'nonexistent' not registered"):
             resolver.create_structure("nonexistent", ctx, dry_run=True)
 
     def test_invalid_stop_at_token_raises_error(self):
-        """Test that invalid stop_at_token raises ValueError with helpful message."""
+        """Test that invalid stop_at_token raises ParseError with helpful message."""
         resolver = PathResolver(SimpleContext)
         resolver.register("simple", "<root>/<dept>/<task>")
         ctx = SimpleContext(root="test")
 
-        with pytest.raises(ValueError, match="stop_at_token 'invalid' not found"):
+        with pytest.raises(ParseError, match="stop_at_token 'invalid' not found"):
             resolver.create_structure(
                 "simple", ctx, dry_run=True, stop_at_token="invalid"
             )
@@ -244,7 +245,7 @@ class TestCreateStructureErrors:
         ctx = SimpleContext(root="test")
 
         with pytest.raises(
-            ValueError, match=r"Available tokens: \['root', 'dept', 'task'\]"
+            ParseError, match=r"Available tokens: \['root', 'dept', 'task'\]"
         ):
             resolver.create_structure(
                 "simple", ctx, dry_run=True, stop_at_token="invalid"

@@ -5,6 +5,7 @@ from typing import Optional
 import pytest
 
 from templar import CompositeResolver
+from templar.error import ResolveError
 
 
 @dataclass
@@ -120,7 +121,7 @@ class TestCompositeResolver:
 
         path = Path("V:/shows/demo/seq/010")
         with pytest.raises(
-            ValueError, match="Context type .* is not currently registered"
+            ResolveError, match="Context type .* is not currently registered"
         ):
             composite.parse_path(VFXContext, path)
 

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Optional
 from templar import PathResolver
+from templar.error import TemplateNotFound
 
 import pytest
 
@@ -106,7 +107,7 @@ class TestValidation:
 
         ctx = VFXContext(show="demo")
 
-        with pytest.raises(KeyError, match="Template 'nonexistent' not registered"):
+        with pytest.raises(TemplateNotFound, match="Template 'nonexistent' not registered"):
             resolver.validate("nonexistent", ctx)
 
     def test_validate_with_inheritance(self) -> None:

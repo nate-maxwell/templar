@@ -6,6 +6,7 @@ from typing import Optional
 from typing import TypeVar
 
 from templar import _formatters
+from templar.error import FormatError
 
 ContextT = TypeVar("ContextT")
 
@@ -93,7 +94,7 @@ class PathTemplate(Generic[ContextT]):
                 missing.add(token_name)
 
         if missing:
-            raise ValueError(f"Missing required tokens: {missing}")
+            raise FormatError(f"Missing required tokens: {missing}")
 
         result = self.pattern
 

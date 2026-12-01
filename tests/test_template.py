@@ -6,6 +6,7 @@ import pytest
 
 from templar import PathResolver
 from templar import PathTemplate
+from templar.error import TemplateNotFound, FormatError
 
 
 @dataclass
@@ -35,7 +36,7 @@ class TestPathTemplate:
     def test_format_missing_token(self) -> None:
         template = PathTemplate("V:/shows/<show>/seq/<seq>")
         ctx = ExampleContext(show="demo")
-        with pytest.raises(ValueError, match="Missing required tokens: {'seq'}"):
+        with pytest.raises(FormatError, match="Missing required tokens: {'seq'}"):
             template.format(ctx)
 
     def test_can_format_true(self) -> None:
@@ -71,7 +72,7 @@ class TestPathResolver:
     def test_resolve_missing_template(self) -> None:
         resolver = PathResolver(ExampleContext)
         ctx = ExampleContext(show="demo")
-        with pytest.raises(KeyError, match="Template 'nonexistent' not registered"):
+        with pytest.raises(TemplateNotFound, match="Template 'nonexistent' not registered"):
             resolver.resolve("nonexistent", ctx)
 
     def test_resolve_any_first_match(self) -> None:

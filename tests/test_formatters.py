@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 from templar import PathResolver
+from templar.error import FormatError
 
 import pytest
 
@@ -164,7 +165,7 @@ class TestTokenFormatters:
 
         ctx = VFXContext(show="demo")
 
-        with pytest.raises(ValueError, match="Missing required tokens: {'seq'}"):
+        with pytest.raises(FormatError, match="Missing required tokens: {'seq'}"):
             resolver.resolve("padded", ctx)
 
     def test_parse_path_ignores_formatters(self) -> None:

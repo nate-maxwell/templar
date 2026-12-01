@@ -7,6 +7,7 @@ from typing import Optional
 
 from templar.path_template import PathTemplate
 from templar.path_template import ContextT
+from templar.error import TemplateNotFound, FormatError, ParseError, ResolveError
 
 Normalizer = Callable[[str], str]
 """A function that operates on a token of a path."""
@@ -54,7 +55,7 @@ class PathResolver(Generic[ContextT]):
         base_template = None
         if base:
             if base not in self.templates:
-                raise KeyError(f"Base template '{base}' not found")
+                raise TemplateNotFound(f"Base template '{base}' not found")
             base_template = self.templates[base]
 
         self.templates[name] = PathTemplate[ContextT](
@@ -97,7 +98,7 @@ class PathResolver(Generic[ContextT]):
             Path: Formatted path.
         """
         if name not in self.templates:
-            raise KeyError(f"Template '{name}' not registered")
+            raise TemplateNotFound(f"Template '{name}' not registered")
 
         return Path(self.templates[name].format(context))
 
@@ -147,10 +148,10 @@ class PathResolver(Generic[ContextT]):
         Returns:
             tuple[bool, list[str]]: (is_valid, list of missing token names)
         Raises:
-            KeyError: If template not found.
+            TemplateNotFound: If template not found.
         """
         if name not in self.templates:
-            raise KeyError(f"Template '{name}' not registered")
+            raise TemplateNotFound(f"Template '{name}' not registered")
 
         return self.templates[name].validate(context)
 
@@ -242,7 +243,7 @@ class PathResolver(Generic[ContextT]):
             # Creates: .../Ghost_A/maya/ma, .../Ghost_A/maya/fbx, etc.
         """
         if name not in self.templates:
-            raise KeyError(f"Template '{name}' not registered")
+            raise TemplateNotFound(f"Template '{name}' not registered")
 
         template = self.templates[name]
         context_dict = {k: v for k, v in asdict(context).items() if v is not None}
@@ -254,7 +255,7 @@ class PathResolver(Generic[ContextT]):
             try:
                 stop_index = token_names.index(stop_at_token)
             except ValueError:
-                raise ValueError(
+                raise ParseError(
                     f"stop_at_token '{stop_at_token}' not found in template. "
                     f"Available tokens: {token_names}"
                 )
@@ -559,10 +560,10 @@ class CompositeResolver(object):
         Returns:
             ContextT: Context with extracted values, or None if no match.
         Raises:
-            ValueError: If context_type has no registered templates.
+            ResolveError: If context_type has no registered templates.
         """
         if context_type not in self._registry:
-            raise ValueError(
+            raise ResolveError(
                 f"Context type {context_type} is not currently registered!"
             )
         resolver = self._registry[context_type]
@@ -578,11 +579,13 @@ class CompositeResolver(object):
                 path resolver for.
         Returns:
             PathResolver: The requested path resolver.
+        Raises:
+            ResolveError: If context_type is not registered.
         """
         if context_type in self._registry:
             return self._registry[context_type]
         else:
-            raise ValueError(f"{context_type} is not registered in CompositeResolver.")
+            raise ResolveError(f"{context_type} is not registered in CompositeResolver.")
 
     def _resolve_parent_path(
         self, context_type: type[ContextT], parent: str
@@ -614,7 +617,7 @@ class CompositeResolver(object):
         if context_type in self._context_parents:
             available.extend(self._context_parents[context_type].keys())
 
-        raise ValueError(
+        raise ResolveError(
             f"Parent '{parent}' not found for {context_type.__name__}. "
             f"Available parents: {available if available else 'none registered'}"
         )
