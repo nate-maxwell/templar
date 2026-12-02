@@ -5,9 +5,9 @@ from typing import Callable
 from typing import Generic
 from typing import Optional
 
-from templar.path_template import PathTemplate
+from templar.error import TemplateNotFound, ParseError, ResolveError
 from templar.path_template import ContextT
-from templar.error import TemplateNotFound, FormatError, ParseError, ResolveError
+from templar.path_template import PathTemplate
 
 Normalizer = Callable[[str], str]
 """A function that operates on a token of a path."""
@@ -592,6 +592,7 @@ class CompositeResolver(object):
             raise ResolveError(
                 f"Context type {context_type} is not currently registered!"
             )
+
         resolver = self._registry[context_type]
         return resolver.parse_path(path)
 
@@ -610,5 +611,5 @@ class CompositeResolver(object):
         """
         if context_type in self._registry:
             return self._registry[context_type]
-        else:
-            raise ResolveError(f"{context_type} is not registered in CompositeResolver.")
+
+        raise ResolveError(f"{context_type} is not registered in CompositeResolver.")
