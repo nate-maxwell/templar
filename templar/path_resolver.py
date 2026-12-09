@@ -1,6 +1,7 @@
 """PathResolvers convert paths and specific dataclasses to and from each other."""
 
 import re
+from collections.abc import Iterator
 from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
@@ -233,7 +234,7 @@ class PathResolver(Generic[ContextT]):
             context (ContextT): Partial context with some values populated.
             dry_run (bool): If True, return paths without creating directories.
             stop_at_token (str): Optional token name to stop expansion at.
-                All tokens after this in the template will not be expanded.
+                Neither this token nor later tokens will be expanded.
         Returns:
             list[Path]: All created (or would-be-created) directory paths.
 
@@ -241,7 +242,7 @@ class PathResolver(Generic[ContextT]):
             >>> resolver.register_token_values('dcc', ['maya', 'blender', 'nuke'])
             >>> resolver.register_token_values('file_type', ['ma', 'fbx', 'abc'])
             >>> ctx = AssetContext(project='TEST', category='char', asset='Ghost_A')
-            >>> paths = resolver.create_structure('asset', ctx, stop_at_token='file_type')
+            >>> paths = resolver.create_structure('asset', ctx)
             # Creates: .../Ghost_A/maya/ma, .../Ghost_A/maya/fbx, etc.
         """
         if name not in self.templates:
@@ -249,36 +250,25 @@ class PathResolver(Generic[ContextT]):
 
         template = self.templates[name]
         context_dict = {k: v for k, v in asdict(context).items() if v is not None}
-        ordered_tokens = self._extract_ordered_tokens(template.pattern)
-
-        stop_index = len(ordered_tokens)
-        if stop_at_token:
-            token_names = [t["name"] for t in ordered_tokens]
-            try:
-                stop_index = token_names.index(stop_at_token)
-            except ValueError:
-                raise ParseError(
-                    f"stop_at_token '{stop_at_token}' not found in template. "
-                    f"Available tokens: {token_names}"
-                )
-
-        expansion_tokens = []
-        for i, token_info in enumerate(ordered_tokens[:stop_index]):
-            token_name = token_info["name"]
-
-            # Skip if already in context
-            if token_name in context_dict:
-                continue
-
-            # Skip if no registered values
-            if token_name not in self._token_values:
-                continue
-
-            expansion_tokens.append(token_name)
-
-        paths = self._expand_contexts(
-            template, context, expansion_tokens, stop_index, ordered_tokens
+        ordered_tokens = list(PathTemplate.TOKEN_PATTERN.finditer(template.pattern))
+        token_names = [token.group(1) for token in ordered_tokens]
+        stop_index = self._stop_token_index(token_names, stop_at_token)
+        expansion_tokens = [
+            token
+            for token in token_names[:stop_index]
+            if token not in context_dict and token in self._token_values
+        ]
+        partial_template = PathTemplate[ContextT](
+            self._truncate_pattern_at_index(
+                template.pattern, stop_index, ordered_tokens
+            ),
+            normalizers=template.normalizers,
         )
+        paths = [
+            Path(partial_template.format(expanded))
+            for expanded in self._expand_contexts(context, expansion_tokens)
+            if partial_template.can_format(expanded)
+        ]
 
         if not dry_run:
             for path in paths:
@@ -287,85 +277,39 @@ class PathResolver(Generic[ContextT]):
         return paths
 
     @staticmethod
-    def _extract_ordered_tokens(pattern: str) -> list[dict]:
-        """
-        Extract tokens in the order they appear in the pattern.
-
-        Returns:
-            list[dict]: List of dicts with 'name', 'formatter', 'position'.
-        """
-        tokens = []
-        for match in PathTemplate.TOKEN_PATTERN.finditer(pattern):
-            tokens.append(
-                {
-                    "name": match.group(1),
-                    "formatter": match.group(2),
-                    "position": match.start(),
-                }
+    def _stop_token_index(token_names: list[str], stop_at_token: Optional[str]) -> int:
+        if not stop_at_token:
+            return len(token_names)
+        try:
+            return token_names.index(stop_at_token)
+        except ValueError:
+            raise ParseError(
+                f"stop_at_token '{stop_at_token}' not found in template. "
+                f"Available tokens: {token_names}"
             )
-        return tokens
 
     def _expand_contexts(
         self,
-        template: PathTemplate[ContextT],
         base_context: ContextT,
         expansion_tokens: list[str],
-        stop_index: int,
-        ordered_tokens: list[dict],
-    ) -> list[Path]:
-        """
-        Recursively expand context with all token value combinations.
-
-        Args:
-            template (PathTemplate): Template to format.
-            base_context (ContextT): Starting context.
-            expansion_tokens (list[str]): Tokens that need expansion.
-            stop_index (int): Index in ordered_tokens to stop at.
-            ordered_tokens (list[dict]): All tokens in order.
-        Returns:
-            list[Path]: All expanded directory paths.
-        """
+    ) -> Iterator[ContextT]:
+        """Yield a context for each combination of registered token values."""
         if not expansion_tokens:
-            # Base case: no more tokens to expand
-            # Format up to stop_index tokens only
-            partial_pattern = self._truncate_pattern_at_index(
-                template.pattern, stop_index, ordered_tokens
-            )
-            partial_template = PathTemplate(
-                partial_pattern,
-                normalizers=template.normalizers,
-            )
+            yield base_context
+            return
 
-            # Only format if we have all required tokens for partial pattern
-            if partial_template.can_format(base_context):
-                formatted = partial_template.format(base_context)
-                return [Path(formatted)]
-            return []
-
-        # Recursive case: expand next token
-        token_name = expansion_tokens[0]
-        remaining_tokens = expansion_tokens[1:]
-
-        paths = []
+        token_name, *remaining_tokens = expansion_tokens
         for value in self._token_values[token_name]:
             context_dict = asdict(base_context)
             context_dict[token_name] = value
             new_context = self.context_type(**context_dict)
-
-            # Recursively expand remaining tokens
-            paths.extend(
-                self._expand_contexts(
-                    template, new_context, remaining_tokens, stop_index, ordered_tokens
-                )
-            )
-
-        return paths
+            yield from self._expand_contexts(new_context, remaining_tokens)
 
     @staticmethod
     def _truncate_pattern_at_index(
         pattern: str,
         stop_index: int,
-        ordered_tokens: list[dict],
+        ordered_tokens: list[re.Match[str]],
     ) -> str:
         """
         Truncate pattern to include all tokens up to (but not including) stop_index.
@@ -388,8 +332,7 @@ class PathResolver(Generic[ContextT]):
 
         # We want to include tokens 0 through stop_index-1
         # Find where token at stop_index starts, and truncate just before it
-        stop_token = ordered_tokens[stop_index]
-        stop_position = stop_token["position"]
+        stop_position = ordered_tokens[stop_index].start()
 
         # Walk backwards from stop_position to find the directory separator
         # that comes BEFORE the stop_token
