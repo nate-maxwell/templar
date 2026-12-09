@@ -17,7 +17,7 @@ from typing import Iterator
 from typing import Optional
 
 from templar.path_template import ContextT
-from templar.resolvers import PathResolver
+from templar.path_resolver import PathResolver
 
 
 class Query(object):

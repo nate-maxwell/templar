@@ -1,3 +1,9 @@
+"""
+Path Templates are the core of the system.
+They are the intermediary object between a path object and the dataclass of
+tokens.
+"""
+
 import re
 from dataclasses import asdict
 from typing import Callable

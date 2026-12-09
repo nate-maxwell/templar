@@ -1,3 +1,5 @@
+"""Token formatter library."""
+
 from typing import Callable
 
 

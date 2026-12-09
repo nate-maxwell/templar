@@ -1,4 +1,4 @@
-"""Custom error classes."""
+"""Custom error classes for edge cases in the path templating system."""
 
 
 class ParseError(Exception):
