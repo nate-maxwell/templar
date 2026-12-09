@@ -1,37 +1,7 @@
-from dataclasses import dataclass
-from typing import Optional
-
 import pytest
 
-from templar import PathResolver
 from templar import LazyQuery
-
-
-@dataclass
-class VFXContext(object):
-    show: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-
-
-@pytest.fixture
-def test_structure(tmp_path):
-    """Create test directory structure and return root path."""
-    # Create: shows/{demo,other}/seq/{ABC,DEF}/{0010,0020}
-    for show in ["demo", "other"]:
-        for seq in ["ABC", "DEF"]:
-            for shot in ["0010", "0020"]:
-                path = tmp_path / "shows" / show / "seq" / seq / shot
-                path.mkdir(parents=True, exist_ok=True)
-    return tmp_path
-
-
-@pytest.fixture
-def resolver():
-    """Create PathResolver with test template."""
-    resolver = PathResolver(VFXContext)
-    resolver.register("shot", "shows/<show>/seq/<seq>/<shot>")
-    return resolver
+from tests.fixtures import test_structure, resolver
 
 
 @pytest.fixture

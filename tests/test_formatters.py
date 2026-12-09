@@ -1,20 +1,10 @@
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
-from templar import PathResolver
-from templar.error import FormatError
 
 import pytest
 
-
-@dataclass
-class VFXContext(object):
-    show: Optional[str] = None
-    episode: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-    version: Optional[str] = None
-    task: Optional[str] = None
+from templar import PathResolver
+from templar.error import FormatError
+from tests.fixtures import VFXContext
 
 
 class TestTokenFormatters:

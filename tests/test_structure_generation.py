@@ -13,19 +13,7 @@ import pytest
 
 from templar import PathResolver
 from templar.error import TemplateNotFound, ParseError
-
-
-@dataclass
-class AssetContext(object):
-    project: Optional[str] = None
-    category: Optional[str] = None
-    asset: Optional[str] = None
-    subcontext: Optional[str] = None
-    dcc: Optional[str] = None
-    file_type: Optional[str] = None
-    file_name: Optional[str] = None
-    version: Optional[str] = None
-    ext: Optional[str] = None
+from tests.fixtures import AssetContext
 
 
 @dataclass
@@ -109,13 +97,13 @@ class TestCreateStructureDryRun:
         resolver = PathResolver(AssetContext)
         resolver.register(
             "asset",
-            "<project>/Asset/<category>/<asset>/<subcontext>/<dcc>/<file_type>",
+            "<project>/Asset/<category>/<asset_name>/<subcontext>/<dcc>/<file_type>",
         )
         resolver.register_token_values("subcontext", ["anim", "model"])
         resolver.register_token_values("dcc", ["maya", "blender"])
         resolver.register_token_values("file_type", ["ma", "fbx"])
 
-        ctx = AssetContext(project="TEST", category="Char", asset="Ghost")
+        ctx = AssetContext(project="TEST", category="Char", asset_name="Ghost")
         paths = resolver.create_structure("asset", ctx, dry_run=True)
 
         # 2 subcontexts × 2 dccs × 2 file_types = 8 paths
@@ -126,13 +114,13 @@ class TestCreateStructureDryRun:
         resolver = PathResolver(AssetContext)
         resolver.register(
             "asset",
-            "<project>/<category>/<asset>/<subcontext>/<dcc>/<file_type>",
+            "<project>/<category>/<asset_name>/<subcontext>/<dcc>/<file_type>",
         )
         resolver.register_token_values("subcontext", ["anim", "model"])
         resolver.register_token_values("dcc", ["maya", "blender"])
         resolver.register_token_values("file_type", ["ma", "fbx"])
 
-        ctx = AssetContext(project="TEST", category="Char", asset="Ghost")
+        ctx = AssetContext(project="TEST", category="Char", asset_name="Ghost")
 
         # Stop at 'dcc' - should not expand dcc or file_type
         paths = resolver.create_structure(
@@ -149,13 +137,13 @@ class TestCreateStructureDryRun:
         resolver = PathResolver(AssetContext)
         resolver.register(
             "asset",
-            "<project>/<category>/<asset>/<subcontext>/<dcc>/<file_type>",
+            "<project>/<category>/<asset_name>/<subcontext>/<dcc>/<file_type>",
         )
         resolver.register_token_values("subcontext", ["anim", "model"])
         resolver.register_token_values("dcc", ["maya", "blender"])
         resolver.register_token_values("file_type", ["ma", "fbx"])
 
-        ctx = AssetContext(project="TEST", category="Char", asset="Ghost")
+        ctx = AssetContext(project="TEST", category="Char", asset_name="Ghost")
 
         # Stop at 'file_type' - should expand subcontext and dcc, but not file_type
         paths = resolver.create_structure(
@@ -260,7 +248,9 @@ class TestCreateStructureErrors:
         resolver = PathResolver(SimpleContext)
         ctx = SimpleContext(root="test")
 
-        with pytest.raises(TemplateNotFound, match="Template 'nonexistent' not registered"):
+        with pytest.raises(
+            TemplateNotFound, match="Template 'nonexistent' not registered"
+        ):
             resolver.create_structure("nonexistent", ctx, dry_run=True)
 
     def test_invalid_stop_at_token_raises_error(self):
@@ -315,10 +305,10 @@ class TestCreateStructureFilesystem:
             resolver = PathResolver(AssetContext)
             resolver.register(
                 "asset",
-                f"{tmpdir}/<project>/<category>/<asset>/<dcc>",
+                f"{tmpdir}/<project>/<category>/<asset_name>/<dcc>",
             )
             resolver.register_token_values("category", ["Char", "Prop"])
-            resolver.register_token_values("asset", ["Ghost", "Table"])
+            resolver.register_token_values("asset_name", ["Ghost", "Table"])
             resolver.register_token_values("dcc", ["maya", "blender"])
 
             ctx = AssetContext(project="TEST")
@@ -377,7 +367,7 @@ class TestCreateStructureComplexScenarios:
         resolver = PathResolver(AssetContext)
         resolver.register(
             "asset",
-            "T:/projects/<project>/Asset/<category>/<asset>/<subcontext>/<dcc>/<file_type>/<file_name>_v<version>.<ext>",
+            "T:/projects/<project>/Asset/<category>/<asset_name>/<subcontext>/<dcc>/<file_type>/<file_name>_v<version>.<ext>",
         )
 
         resolver.register_token_values(
@@ -389,7 +379,7 @@ class TestCreateStructureComplexScenarios:
         ctx = AssetContext(
             project="TEST_PROJECT",
             category="Char",
-            asset="Ghost_A",
+            asset_name="Ghost_A",
         )
 
         paths = resolver.create_structure(

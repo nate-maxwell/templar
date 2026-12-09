@@ -1,29 +1,11 @@
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import pytest
 
-from templar import PathResolver
 from templar import CompositeResolver
-from templar.error import TemplateNotFound, FormatError
-
-
-@dataclass
-class VFXContext(object):
-    show: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-    task: Optional[str] = None
-    version: Optional[str] = None
-    dcc: Optional[str] = None
-
-
-@dataclass
-class AssetContext(object):
-    category: Optional[str] = None
-    asset: Optional[str] = None
-    variant: Optional[str] = None
+from templar import PathResolver
+from templar.error import TemplateNotFound
+from tests.fixtures import AssetContext, VFXContext
 
 
 class TestPathResolverInheritance:
@@ -79,7 +61,9 @@ class TestPathResolverInheritance:
     def test_base_template_not_found(self) -> None:
         resolver = PathResolver(VFXContext)
 
-        with pytest.raises(TemplateNotFound, match="Base template 'nonexistent' not found"):
+        with pytest.raises(
+            TemplateNotFound, match="Base template 'nonexistent' not found"
+        ):
             resolver.register("child", "<seq>", base="nonexistent")
 
     def test_parse_path_with_inheritance(self) -> None:
@@ -181,11 +165,13 @@ class TestCompositeResolverInheritance:
         # Asset context templates
         composite.register(AssetContext, "asset_base", "V:/assets/<category>")
         composite.register(
-            AssetContext, "asset_variant", "<asset>/<variant>", base="asset_base"
+            AssetContext, "asset_variant", "<asset_name>/<variant>", base="asset_base"
         )
 
         vfx_ctx = VFXContext(show="demo", seq="010")
-        asset_ctx = AssetContext(category="props", asset="table", variant="damaged")
+        asset_ctx = AssetContext(
+            category="props", asset_name="table", variant="damaged"
+        )
 
         vfx_path = composite.resolve("vfx_seq", vfx_ctx)
         asset_path = composite.resolve("asset_variant", asset_ctx)
@@ -235,7 +221,9 @@ class TestCompositeResolverInheritance:
     def test_base_template_not_found(self) -> None:
         composite = CompositeResolver()
 
-        with pytest.raises(TemplateNotFound, match="Base template 'nonexistent' not found"):
+        with pytest.raises(
+            TemplateNotFound, match="Base template 'nonexistent' not found"
+        ):
             composite.register(VFXContext, "child", "<seq>", base="nonexistent")
 
     def test_isolated_inheritance_per_context_type(self) -> None:
@@ -247,10 +235,12 @@ class TestCompositeResolverInheritance:
 
         # Asset also has a "base" template (different from VFX base)
         composite.register(AssetContext, "base", "V:/assets/<category>")
-        composite.register(AssetContext, "variant", "<asset>/<variant>", base="base")
+        composite.register(
+            AssetContext, "variant", "<asset_name>/<variant>", base="base"
+        )
 
         vfx_ctx = VFXContext(show="demo", seq="010")
-        asset_ctx = AssetContext(category="props", asset="table", variant="clean")
+        asset_ctx = AssetContext(category="props", asset_name="table", variant="clean")
 
         vfx_path = composite.resolve("seq", vfx_ctx)
         asset_path = composite.resolve("variant", asset_ctx)

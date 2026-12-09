@@ -6,6 +6,7 @@ from typing import Callable
 
 from templar import PathResolver
 from templar import CompositeResolver
+from tests.fixtures import AssetContext, VFXContext
 
 
 def remove_spaces(value: str) -> str:
@@ -47,22 +48,6 @@ def limit_length(max_len: int) -> Callable[[str], str]:
         return value[:max_len]
 
     return normalizer
-
-
-@dataclass
-class VFXContext(object):
-    show: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-    task: Optional[str] = None
-    version: Optional[str] = None
-
-
-@dataclass
-class AssetContext(object):
-    category: Optional[str] = None
-    asset: Optional[str] = None
-    variant: Optional[str] = None
 
 
 class TestNormalizers:
@@ -239,7 +224,11 @@ class TestNormalizers:
             return chained
 
         normalizers = {
-            "show": chain(remove_illegal_chars, spaces_to_underscores, str.lower)
+            "show": chain(
+                remove_illegal_chars,
+                spaces_to_underscores,
+                lambda string: string.lower(),
+            )
         }
         resolver = PathResolver(VFXContext, normalizers=normalizers)
         resolver.register("shot", "V:/shows/<show>/seq/<seq>")
@@ -256,10 +245,10 @@ class TestCompositeResolverNormalizers:
         composite = CompositeResolver(normalizers=normalizers)
 
         composite.register(VFXContext, "shot", "V:/shows/<show>/seq/<seq>")
-        composite.register(AssetContext, "asset", "V:/assets/<category>/<asset>")
+        composite.register(AssetContext, "asset", "V:/assets/<category>/<asset_name>")
 
         vfx_ctx = VFXContext(show="My Show", seq="010")
-        asset_ctx = AssetContext(category="props-main", asset="table")
+        asset_ctx = AssetContext(category="props-main", asset_name="table")
 
         vfx_path = composite.resolve("shot", vfx_ctx)
         asset_path = composite.resolve("asset", asset_ctx)
@@ -285,13 +274,13 @@ class TestCompositeResolverNormalizers:
         composite = CompositeResolver(normalizers=normalizers)
 
         composite.register(VFXContext, "shot", "V:/shows/<show>")
-        composite.register(AssetContext, "asset", "V:/assets/<asset>")
+        composite.register(AssetContext, "asset", "V:/assets/<asset_name>")
 
         vfx_ctx = VFXContext(show="My Show")
-        asset_ctx = AssetContext(asset="my-asset")
+        asset_ctx = AssetContext(asset_name="my-asset")
 
         vfx_path = composite.resolve("shot", vfx_ctx)
         asset_path = composite.resolve("asset", asset_ctx)
 
         assert vfx_path == Path("V:/shows/My_Show")
-        assert asset_path == Path("V:/assets/myasset")
+        assert asset_path == Path("V:/assets/my-asset")

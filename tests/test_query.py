@@ -1,32 +1,9 @@
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 from tempfile import TemporaryDirectory
 
 from templar import PathResolver
 from templar import Query
-
-
-@dataclass
-class VFXContext(object):
-    """Test context for VFX pipeline paths."""
-
-    show: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-    task: Optional[str] = None
-    version: Optional[str] = None
-    ext: Optional[str] = None
-
-
-@dataclass
-class AssetContext(object):
-    """Test context for asset paths."""
-
-    project: Optional[str] = None
-    asset_type: Optional[str] = None
-    asset_name: Optional[str] = None
-    version: Optional[str] = None
+from tests.fixtures import AssetContext, VFXContext
 
 
 class TestQueryInitialization(object):

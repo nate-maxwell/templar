@@ -6,14 +6,7 @@ import pytest
 
 from templar import CompositeResolver
 from templar.error import ResolveError
-
-
-@dataclass
-class VFXContext(object):
-    show: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-    dcc: Optional[str] = None
+from tests.fixtures import VFXContext
 
 
 @dataclass

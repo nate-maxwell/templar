@@ -1,19 +1,8 @@
-from dataclasses import dataclass
-from typing import Optional
-from templar import PathResolver
-from templar.error import TemplateNotFound
-
 import pytest
 
-
-@dataclass
-class VFXContext(object):
-    show: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-    task: Optional[str] = None
-    version: Optional[str] = None
-    episode: Optional[str] = None
+from templar import PathResolver
+from templar.error import TemplateNotFound
+from tests.fixtures import VFXContext
 
 
 class TestValidation:
@@ -107,7 +96,9 @@ class TestValidation:
 
         ctx = VFXContext(show="demo")
 
-        with pytest.raises(TemplateNotFound, match="Template 'nonexistent' not registered"):
+        with pytest.raises(
+            TemplateNotFound, match="Template 'nonexistent' not registered"
+        ):
             resolver.validate("nonexistent", ctx)
 
     def test_validate_with_inheritance(self) -> None:

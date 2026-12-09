@@ -1,24 +1,9 @@
 import platform
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
-from templar import PathResolver
 from templar import CompositeResolver
-
-
-@dataclass
-class VFXContext(object):
-    show: Optional[str] = None
-    seq: Optional[str] = None
-    shot: Optional[str] = None
-    dcc: Optional[str] = None
-
-
-@dataclass
-class AssetContext(object):
-    category: Optional[str] = None
-    asset: Optional[str] = None
+from templar import PathResolver
+from tests.fixtures import AssetContext, VFXContext
 
 
 class TestPathResolverWithVariables:
@@ -114,10 +99,12 @@ class TestCompositeResolverWithVariables:
         composite = CompositeResolver(variables=variables)
 
         composite.register(VFXContext, "shot", "{ROOT}/shows/<show>/seq/<seq>")
-        composite.register(AssetContext, "asset", "{ROOT}/assets/<category>/<asset>")
+        composite.register(
+            AssetContext, "asset", "{ROOT}/assets/<category>/<asset_name>"
+        )
 
         vfx_ctx = VFXContext(show="demo", seq="010")
-        asset_ctx = AssetContext(category="props", asset="table")
+        asset_ctx = AssetContext(category="props", asset_name="table")
 
         vfx_path = composite.resolve("shot", vfx_ctx)
         asset_path = composite.resolve("asset", asset_ctx)
@@ -147,11 +134,11 @@ class TestCompositeResolverWithVariables:
 
         composite.register(VFXContext, "shot", "{ROOT}/{SHOW_DIR}/<show>/seq/<seq>")
         composite.register(
-            AssetContext, "asset", "{ROOT}/{ASSET_DIR}/<category>/<asset>"
+            AssetContext, "asset", "{ROOT}/{ASSET_DIR}/<category>/<asset_name>"
         )
 
         vfx_ctx = VFXContext(show="demo", seq="010")
-        asset_ctx = AssetContext(category="props", asset="table")
+        asset_ctx = AssetContext(category="props", asset_name="table")
 
         vfx_path = composite.resolve("shot", vfx_ctx)
         asset_path = composite.resolve("asset", asset_ctx)
@@ -188,11 +175,11 @@ class TestCompositeResolverWithVariables:
 
         composite.register(VFXContext, "shot", "{PROJECT_ROOT}/shows/<show>/seq/<seq>")
         composite.register(
-            AssetContext, "asset", "{PROJECT_ROOT}/assets/<category>/<asset>"
+            AssetContext, "asset", "{PROJECT_ROOT}/assets/<category>/<asset_name>"
         )
 
         vfx_ctx = VFXContext(show="demo", seq="010")
-        asset_ctx = AssetContext(category="props", asset="table")
+        asset_ctx = AssetContext(category="props", asset_name="table")
 
         vfx_path = composite.resolve("shot", vfx_ctx)
         asset_path = composite.resolve("asset", asset_ctx)
